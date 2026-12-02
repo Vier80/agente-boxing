@@ -1,0 +1,43 @@
+# Workflow "Agente Boxing" - versione 1 (02/12/2026, scheda 65) - SOLO PROVA
+# Va creato su GitHub con "Add file -> Create new file", nome: .github/workflows/boxing.yml
+# (la cartella .github non si carica trascinando i file dal browser).
+#
+# Parte in due modi:
+#   - da solo, ogni volta che carichi (commit) una nuova versione di boxing_incontri.csv;
+#   - a mano: Actions -> Agente Boxing -> Run workflow.
+# In questa versione l'agente NON scrive su Notion: controlla il CSV e produce
+# rapporto_boxing.txt e prova_boxing.csv, scaricabili da "Artifacts" in fondo alla pagina del lancio.
+name: Agente Boxing
+
+on:
+  push:
+    paths:
+      - "boxing_incontri.csv"     # parte quando cambia il file dei risultati
+  workflow_dispatch:              # parte anche a mano
+
+# un lancio alla volta (due lanci insieme, quando ci sarà la scrittura, potrebbero creare doppioni)
+concurrency:
+  group: agente-boxing
+  cancel-in-progress: false
+
+jobs:
+  agente:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # nessuna libreria da installare: lo script usa solo la libreria standard di Python
+      - name: Controlla il CSV del pugilato
+        run: python -u agente_boxing.py
+      - name: Conserva rapporto e prova (scaricabili da "Artifacts")
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapporto-boxing
+          path: |
+            rapporto_boxing.txt
+            prova_boxing.csv
+          if-no-files-found: ignore
