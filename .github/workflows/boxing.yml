@@ -1,15 +1,16 @@
-# Workflow "Agente Boxing" - versione 2 (02/12/2026, scheda 65)
+# Workflow "Agente Boxing" - versione 3 (02/12/2026, schede 65 e 66)
 # Si modifica su GitHub aprendo .github/workflows/boxing.yml con la matita ✏️
 # (oppure "Add file -> Create new file", nome: .github/workflows/boxing.yml).
 #
 # Parte in due modi:
 #   - DA SOLO ogni volta che carichi (commit) una nuova versione di boxing_incontri.csv:
-#     è un LANCIO VERO, scrive in Notion gli incontri nuovi;
+#     è un LANCIO VERO, scrive in Notion gli incontri nuovi e alla fine avvia l'ELO;
 #   - A MANO: Actions -> Agente Boxing -> Run workflow, con la scelta "dry_run"
 #     (true = solo prova, predefinito; false = scrive su Notion).
 #
-# Storia: v1 (02/12) solo prova · v2 (02/12) NOVITÀ: scrittura su Notion (Secrets NOTION_TOKEN e
-#         NOTION_DATABASE_ID), input dry_run, file mancanti_boxing.csv negli Artifacts.
+# Storia: v1 (02/12) solo prova · v2 (02/12) scrittura su Notion, input dry_run ·
+#         v3 (02/12) NOVITÀ: input "elo" e passaggio finale che avvia «ELO Boxing» nel repo
+#                    map-q-la28 (come il taekwondo, scheda 61 §10). Serve il secret PAGES_TOKEN.
 name: Agente Boxing
 
 on:
@@ -20,6 +21,11 @@ on:
     inputs:
       dry_run:
         description: "Solo prova (non scrive su Notion)?"
+        type: choice
+        options: ["true", "false"]
+        default: "true"
+      elo:
+        description: "Alla fine avvia il calcolo ELO (solo nei lanci veri)?"
         type: choice
         options: ["true", "false"]
         default: "true"
@@ -40,6 +46,7 @@ jobs:
           python-version: "3.12"
       # nessuna libreria da installare: lo script usa solo la libreria standard di Python
       - name: Controlla il CSV e scrive su Notion
+        id: agente
         env:
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
           NOTION_DATABASE_ID: ${{ secrets.NOTION_DATABASE_ID }}
@@ -56,3 +63,28 @@ jobs:
             prova_boxing.csv
             mancanti_boxing.csv
           if-no-files-found: ignore
+
+      # ------------------------------------------------------------------ NOVITÀ v3
+      - name: Avvia il calcolo ELO (workflow "ELO Boxing" nel repo map-q-la28)
+        # Parte solo nei lanci veri: caricamento del CSV (push) oppure lancio a mano con dry_run = false,
+        # e se elo non è "false". "!cancelled()" = anche se l'agente ha avuto errori parziali:
+        # l'ELO si ricalcola da zero su quello che c'è in Notion.
+        if: ${{ !cancelled() && (github.event_name == 'push' || (format('{0}', inputs.dry_run) == 'false' && format('{0}', inputs.elo) != 'false')) }}
+        env:
+          # token con permesso "Actions: Read and write" sul repo map-q-la28 (lo stesso del taekwondo)
+          PAGES_TOKEN: ${{ secrets.PAGES_TOKEN }}
+        run: |
+          if [ -z "$PAGES_TOKEN" ]; then
+            echo "ATTENZIONE: il segreto PAGES_TOKEN non c'è, quindi il calcolo ELO non parte."
+            echo "Lancialo a mano: repo map-q-la28 -> Actions -> ELO Boxing -> Run workflow, senza spunta su Solo prova."
+            exit 1
+          fi
+          if GH_TOKEN="$PAGES_TOKEN" gh workflow run elo-boxing.yml \
+               --repo "${{ github.repository_owner }}/map-q-la28" \
+               -f solo_prova=false; then
+            echo "Ho avviato 'ELO Boxing' nel repo map-q-la28 (map-q-la28 -> Actions -> ELO Boxing)."
+          else
+            echo "ATTENZIONE: non sono riuscito ad avviare 'ELO Boxing'."
+            echo "Cause probabili: al token PAGES_TOKEN manca 'Actions: Read and write' su map-q-la28, oppure è scaduto."
+            exit 1
+          fi
