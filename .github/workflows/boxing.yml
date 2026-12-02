@@ -1,12 +1,15 @@
-# Workflow "Agente Boxing" - versione 1 (02/12/2026, scheda 65) - SOLO PROVA
-# Va creato su GitHub con "Add file -> Create new file", nome: .github/workflows/boxing.yml
-# (la cartella .github non si carica trascinando i file dal browser).
+# Workflow "Agente Boxing" - versione 2 (02/12/2026, scheda 65)
+# Si modifica su GitHub aprendo .github/workflows/boxing.yml con la matita ✏️
+# (oppure "Add file -> Create new file", nome: .github/workflows/boxing.yml).
 #
 # Parte in due modi:
-#   - da solo, ogni volta che carichi (commit) una nuova versione di boxing_incontri.csv;
-#   - a mano: Actions -> Agente Boxing -> Run workflow.
-# In questa versione l'agente NON scrive su Notion: controlla il CSV e produce
-# rapporto_boxing.txt e prova_boxing.csv, scaricabili da "Artifacts" in fondo alla pagina del lancio.
+#   - DA SOLO ogni volta che carichi (commit) una nuova versione di boxing_incontri.csv:
+#     è un LANCIO VERO, scrive in Notion gli incontri nuovi;
+#   - A MANO: Actions -> Agente Boxing -> Run workflow, con la scelta "dry_run"
+#     (true = solo prova, predefinito; false = scrive su Notion).
+#
+# Storia: v1 (02/12) solo prova · v2 (02/12) NOVITÀ: scrittura su Notion (Secrets NOTION_TOKEN e
+#         NOTION_DATABASE_ID), input dry_run, file mancanti_boxing.csv negli Artifacts.
 name: Agente Boxing
 
 on:
@@ -14,8 +17,14 @@ on:
     paths:
       - "boxing_incontri.csv"     # parte quando cambia il file dei risultati
   workflow_dispatch:              # parte anche a mano
+    inputs:
+      dry_run:
+        description: "Solo prova (non scrive su Notion)?"
+        type: choice
+        options: ["true", "false"]
+        default: "true"
 
-# un lancio alla volta (due lanci insieme, quando ci sarà la scrittura, potrebbero creare doppioni)
+# un lancio alla volta: due lanci insieme potrebbero scrivere doppioni in Notion
 concurrency:
   group: agente-boxing
   cancel-in-progress: false
@@ -23,16 +32,21 @@ concurrency:
 jobs:
   agente:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 120      # il primo caricamento (≈ 3.300 incontri) dura circa 25-30 minuti
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       # nessuna libreria da installare: lo script usa solo la libreria standard di Python
-      - name: Controlla il CSV del pugilato
+      - name: Controlla il CSV e scrive su Notion
+        env:
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          NOTION_DATABASE_ID: ${{ secrets.NOTION_DATABASE_ID }}
+          # caricamento del CSV (push) = lancio vero; a mano = quello che scegli (predefinito: prova)
+          DRY_RUN: ${{ github.event_name == 'push' && 'false' || inputs.dry_run || 'true' }}
         run: python -u agente_boxing.py
-      - name: Conserva rapporto e prova (scaricabili da "Artifacts")
+      - name: Conserva rapporto, prova e incontri mancanti (scaricabili da "Artifacts")
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -40,4 +54,5 @@ jobs:
           path: |
             rapporto_boxing.txt
             prova_boxing.csv
+            mancanti_boxing.csv
           if-no-files-found: ignore
