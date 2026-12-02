@@ -1,4 +1,4 @@
-"""Agente Boxing risultati - versione 0.4 (02/12/2026)
+"""Agente Boxing risultati - versione 0.4.1 (02/12/2026)
 
 Progetto LA28 di Gualtiero, scheda 65.
 
@@ -24,7 +24,9 @@ Variabili (Secrets del repository): NOTION_TOKEN, NOTION_DATABASE_ID.
 Storia: 0.1 (02/12) controllo del CSV · 0.2 (02/12) turni ricostruiti dalle date ·
         0.3 (02/12) scrittura su Notion, incontri «quasi uguali», elenco degli incontri mancanti ·
         0.4 (02/12) CSV ricavato dai PDF (pdf_a_csv.py): categorie vere (IBA, Parigi 2024),
-                    esiti WO, NC, KO-B, RSC-H, DQB, turni da 64 e 128.
+                    esiti WO, NC, KO-B, RSC-H, DQB, turni da 64 e 128 ·
+        0.4.1 (02/12) lettura degli ID solo per le categorie già presenti in Notion
+                    (correzione dell'errore 400 «select option not found»).
 
 Il file CSV atteso (separatore punto e virgola, intestazione obbligatoria):
   data;torneo;livello;gender;categoria;turno;vincitore;angolo_rosso;noc_rosso;id_rosso;
@@ -39,7 +41,7 @@ import sys
 from collections import Counter, defaultdict
 from datetime import date
 
-VERSIONE = "0.4"
+VERSIONE = "0.4.1"
 
 # Nome del file da leggere (si può cambiare con la variabile FILE_CSV del workflow)
 FILE_CSV = os.getenv("FILE_CSV", "").strip() or "boxing_incontri.csv"
@@ -607,16 +609,22 @@ def controlla_schema():
     if problemi:
         sys.exit("ERRORE nel database Notion: " + "; ".join(problemi)
                  + ". Colonne presenti: " + ", ".join(proprieta))
+    # opzioni di Categoria già presenti in Notion (servono a id_gia_presenti, versione 0.4.1)
+    return {o["name"] for o in proprieta["Categoria"].get("select", {}).get("options", [])}
 
 
-def id_gia_presenti(categorie):
+def id_gia_presenti(categorie, opzioni):
     """Legge tutti gli «ID univoco» già in Notion.
 
     Per il limite delle 10.000 righe di una ricerca (regola 11 del README) si legge
     una Categoria alla volta (circa 150-300 righe l'una) più le righe senza Categoria.
+    Si cercano solo le categorie che esistono già come opzione in Notion: filtrare su
+    un'opzione che non c'è dà l'errore 400 «select option ... not found» (02/12/2026),
+    e se l'opzione non c'è non ci sono nemmeno righe con quella categoria.
     """
     ids = set()
-    filtri = [{"property": "Categoria", "select": {"equals": c}} for c in sorted(categorie)]
+    filtri = [{"property": "Categoria", "select": {"equals": c}}
+              for c in sorted(categorie) if c in opzioni]
     filtri.append({"property": "Categoria", "select": {"is_empty": True}})
     for filtro in filtri:
         cursore, lette = None, 0
@@ -688,8 +696,8 @@ def scrivi_su_notion(incontri):
     import time
     if not NOTION_TOKEN or not DATABASE_ID:
         sys.exit("ERRORE: mancano NOTION_TOKEN o NOTION_DATABASE_ID (Secrets del repository).")
-    controlla_schema()
-    presenti = id_gia_presenti({i["Categoria"] for i in incontri})
+    opzioni = controlla_schema()
+    presenti = id_gia_presenti({i["Categoria"] for i in incontri}, opzioni)
     print(f"Righe già presenti in Notion: {len(presenti)}")
     nuovi = [i for i in incontri if i["ID univoco"] not in presenti]
     sospetti = quasi_uguali(nuovi, presenti)
