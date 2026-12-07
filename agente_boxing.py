@@ -1,4 +1,4 @@
-"""Agente Boxing risultati - versione 0.4.1 (02/12/2026)
+"""Agente Boxing risultati - versione 0.4.2 (07/12/2026)
 
 Progetto LA28 di Gualtiero, scheda 65.
 
@@ -26,7 +26,9 @@ Storia: 0.1 (02/12) controllo del CSV · 0.2 (02/12) turni ricostruiti dalle dat
         0.4 (02/12) CSV ricavato dai PDF (pdf_a_csv.py): categorie vere (IBA, Parigi 2024),
                     esiti WO, NC, KO-B, RSC-H, DQB, turni da 64 e 128 ·
         0.4.1 (02/12) lettura degli ID solo per le categorie già presenti in Notion
-                    (correzione dell'errore 400 «select option not found»).
+                    (correzione dell'errore 400 «select option not found») ·
+        0.4.2 (07/12) IBA President Cup 2026: esiti KO-H e RSC-B, codici nazione IBP-XXX
+                    (squadre IBA come IBA-XXX e IBN-XXX).
 
 Il file CSV atteso (separatore punto e virgola, intestazione obbligatoria):
   data;torneo;livello;gender;categoria;turno;vincitore;angolo_rosso;noc_rosso;id_rosso;
@@ -41,7 +43,7 @@ import sys
 from collections import Counter, defaultdict
 from datetime import date
 
-VERSIONE = "0.4.1"
+VERSIONE = "0.4.2"
 
 # Nome del file da leggere (si può cambiare con la variabile FILE_CSV del workflow)
 FILE_CSV = os.getenv("FILE_CSV", "").strip() or "boxing_incontri.csv"
@@ -56,8 +58,9 @@ COLONNE = ["data", "torneo", "livello", "gender", "categoria", "turno", "vincito
 
 # Valori ammessi (quelli trovati nel file del 02/12/2026). Un valore nuovo non blocca
 # l'agente: viene solo segnalato nel rapporto, così ci accorgiamo delle novità.
-LIVELLI_NOTI = {"Olimpiadi", "Mondiali", "Coppa del Mondo",
-                "Campionati continentali", "Giochi continentali"}
+# 0.4.2: aggiunti i due livelli creati in Notion per l'ELO (scheda 66): niente più avvisi «livello nuovo»
+LIVELLI_NOTI = {"Olimpiadi", "Mondiali", "Finale di Coppa del Mondo", "Coppa del Mondo",
+                "Campionati continentali", "Giochi continentali", "Altri tornei"}
 GENDER_NOTI = {"Men", "Women"}
 
 # Turni: dal nome inglese del CSV al nome italiano usato negli altri database
@@ -86,14 +89,15 @@ TURNI = {
 #   WO    = walkover (vittoria senza combattere: l'avversario non si presenta)
 #   NC    = no contest (incontro senza esito)   KO-B / RSC-H = varianti IBA di KO e RSC
 #           (corpo / colpo alla testa)
-DECISIONI = {"WP", "RSC", "RSC-I", "RSC-H", "KO", "KO-B", "ABD", "DSQ", "DQB", "WO", "NC"}
+#   KO-H / RSC-B = altre varianti IBA (testa / corpo), dalla IBA President Cup 2026 (0.4.2)
+DECISIONI = {"WP", "RSC", "RSC-I", "RSC-H", "RSC-B", "KO", "KO-B", "KO-H", "ABD", "DSQ", "DQB", "WO", "NC"}
 
 # Espressione regolare che "smonta" la colonna risultato.
 # Esempi gestiti: "WP 5:0", "WP", "WP R3", "RSC", "RSC (R2 02:56)", "RSC R3 2.55",
 #                 "RSC-I R1 1:37", "KO (R1 01:47)", "ABD (R3 00:00)", "DSQ", "0:0", "",
 #                 "WO", "WO (R1 03:00)", "NC (R1 03:00)", "KO-B (R1 02:14)", "DQB (R3 01:13)"
 RE_RISULTATO = re.compile(
-    r"^(?P<dec>WP|RSC-I|RSC-H|RSC|KO-B|KO|ABD|DSQ|DQB|WO|NC)?\s*"   # sigla (può mancare)
+    r"^(?P<dec>WP|RSC-I|RSC-H|RSC-B|RSC|KO-B|KO-H|KO|ABD|DSQ|DQB|WO|NC)?\s*"   # sigla (può mancare)
     r"(?:(?P<g1>\d)\s*:\s*(?P<g2>\d))?\s*"          # voti dei giudici, es. 4:1
     r"\(?\s*(?P<round>R\d)?\s*"                     # ripresa, es. R2 (anche tra parentesi)
     r"(?P<tempo>\d{1,2}[:.]\d{2})?\s*\)?$",         # tempo, es. 02:56 oppure 2.55
@@ -201,8 +205,8 @@ def trasforma(righe):
             anomalie.append(dove + f"turno nuovo '{r['turno']}' (lasciato com'è)")
             turno = r["turno"]
         for lato in ("rosso", "blu"):
-            # codici ammessi: 3 lettere (ITA) e squadre neutrali IBA (IBN-COL, IBA-PRO-2)
-            if not re.match(r"^([A-Z]{3}|(IBA|IBN)-[A-Z0-9-]{3,})$", r[f"noc_{lato}"]):
+            # codici ammessi: 3 lettere (ITA) e squadre IBA (IBN-COL, IBA-PRO-2, IBP-RUS dalla 0.4.2)
+            if not re.match(r"^([A-Z]{3}|(IBA|IBN|IBP)-[A-Z0-9-]{3,})$", r[f"noc_{lato}"]):
                 anomalie.append(dove + f"NOC {lato} strano '{r[f'noc_{lato}']}'")
         ris, avviso = leggi_risultato(r["risultato"], vince_rosso)
         if avviso:
