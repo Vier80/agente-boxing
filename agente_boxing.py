@@ -1,4 +1,4 @@
-"""Agente Boxing risultati - versione 0.4.2 (07/12/2026)
+"""Agente Boxing risultati - versione 0.4.3 (12/12/2026)
 
 Progetto LA28 di Gualtiero, scheda 65.
 
@@ -28,7 +28,9 @@ Storia: 0.1 (02/12) controllo del CSV · 0.2 (02/12) turni ricostruiti dalle dat
         0.4.1 (02/12) lettura degli ID solo per le categorie già presenti in Notion
                     (correzione dell'errore 400 «select option not found») ·
         0.4.2 (07/12) IBA President Cup 2026: esiti KO-H e RSC-B, codici nazione IBP-XXX
-                    (squadre IBA come IBA-XXX e IBN-XXX).
+                    (squadre IBA come IBA-XXX e IBN-XXX) ·
+        0.4.3 (12/12) livelli «Campionati continentali U23» e «Tornei internazionali» tra quelli noti;
+                    codici EUR / AME (squadre della Papp Cup, NOC vero non trovato) ammessi senza avviso.
 
 Il file CSV atteso (separatore punto e virgola, intestazione obbligatoria):
   data;torneo;livello;gender;categoria;turno;vincitore;angolo_rosso;noc_rosso;id_rosso;
@@ -43,7 +45,7 @@ import sys
 from collections import Counter, defaultdict
 from datetime import date
 
-VERSIONE = "0.4.2"
+VERSIONE = "0.4.3"
 
 # Nome del file da leggere (si può cambiare con la variabile FILE_CSV del workflow)
 FILE_CSV = os.getenv("FILE_CSV", "").strip() or "boxing_incontri.csv"
@@ -60,7 +62,9 @@ COLONNE = ["data", "torneo", "livello", "gender", "categoria", "turno", "vincito
 # l'agente: viene solo segnalato nel rapporto, così ci accorgiamo delle novità.
 # 0.4.2: aggiunti i due livelli creati in Notion per l'ELO (scheda 66): niente più avvisi «livello nuovo»
 LIVELLI_NOTI = {"Olimpiadi", "Mondiali", "Finale di Coppa del Mondo", "Coppa del Mondo",
-                "Campionati continentali", "Giochi continentali", "Altri tornei"}
+                "Campionati continentali", "Giochi continentali", "Altri tornei",
+                # 0.4.3 (12/12/2026): Europei U23 (peso 0,6) e tornei come Papp Cup e Golden Gong (peso 0,5)
+                "Campionati continentali U23", "Tornei internazionali"}
 GENDER_NOTI = {"Men", "Women"}
 
 # Turni: dal nome inglese del CSV al nome italiano usato negli altri database
